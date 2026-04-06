@@ -1,0 +1,9 @@
+--- CHAT OPTIMIZATION METADATA ---
+LEVEL: HIGH
+MAPPINGS:
+John Doe -> [JD]
+Alice -> [A]
+-----------------------------------
+
+[A] Can you check the PR? Also check @bsmith's comments.
+[JD] Sure, I will look at it.

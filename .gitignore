@@ -1,0 +1,11 @@
+.DS_Store
+node_modules/
+
+# Private local exports and experiments
+data/
+
+# Local generated output outside the public examples folder
+*_minimized_*.json
+*_minimized_*.txt
+!examples/*_minimized_*.json
+!examples/*_minimized_*.txt

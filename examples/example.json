@@ -1,0 +1,53 @@
+{
+  "name": "Fictional Product Chat",
+  "type": "private_supergroup",
+  "id": 1000000001,
+  "messages": [
+    {
+      "id": 101,
+      "type": "message",
+      "date": "2026-01-10T11:53:54",
+      "date_unixtime": "1768042434",
+      "edited": "2026-01-10T12:01:05",
+      "edited_unixtime": "1768042865",
+      "from": "Alice",
+      "from_id": "user12345678",
+      "text": "Can you check the PR?",
+      "text_entities": [
+        { "type": "plain", "text": "Can you check the PR?" }
+      ],
+      "reactions": [
+        { "emoji": "👍", "count": 1 }
+      ]
+    },
+    {
+      "id": 102,
+      "type": "message",
+      "date": "2026-01-10T11:55:12",
+      "date_unixtime": "1768042512",
+      "from": "Alice",
+      "from_id": "user12345678",
+      "reply_to_message_id": 101,
+      "text": "Also check @bsmith's comments.",
+      "text_entities": [
+        { "type": "plain", "text": "Also check " },
+        { "type": "mention", "text": "@bsmith" },
+        { "type": "plain", "text": "'s comments." }
+      ]
+    },
+    {
+      "id": 103,
+      "type": "message",
+      "date": "2026-01-10T11:56:03",
+      "date_unixtime": "1768042563",
+      "from": "John Doe",
+      "from_id": "user87654321",
+      "reply_to_message_id": 102,
+      "photo": "photos/photo_1@10-01-2026_11-56-03.jpg",
+      "text": "Sure, I will look at it.",
+      "text_entities": [
+        { "type": "plain", "text": "Sure, I will look at it." }
+      ]
+    }
+  ]
+}
