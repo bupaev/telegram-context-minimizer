@@ -5,7 +5,7 @@ Deterministically minimize Telegram JSON exports into LLM-friendly text or compa
 ## Usage
 
 ```bash
-node telegram-context-minimizer.js <path_to_export.json> [--level=low|medium|high] [--format=text|json] [--chunk-tokens=200000]
+node telegram-context-minimizer.js <path_to_export.json> [--level=low|medium|high] [--chunk-tokens=200000]
 ```
 
 ### Options
@@ -14,7 +14,6 @@ node telegram-context-minimizer.js <path_to_export.json> [--level=low|medium|hig
 | :--------- | :----------------------------- | :------------- |
 | `input`    | The Telegram export JSON file. | **Required**   |
 | `--level`  | `low`, `medium`, or `high`.    | `high`         |
-| `--format` | `text` or `json`.              | Based on level |
 | `--chunk-tokens` | Maximum estimated tokens per output file before splitting into parts. | `200000` |
 
 ## Optimization Levels
@@ -42,6 +41,11 @@ Maximum token efficiency for large datasets.
 - **Metadata**: Stripped from message text.
 - **Structure**: Aggressive message merging and whitespace minification.
 - **Output**: Minified Plain Text.
+
+Output format is fixed by level:
+- `low` -> JSON
+- `medium` -> text
+- `high` -> text
 
 ## Technical Details
 

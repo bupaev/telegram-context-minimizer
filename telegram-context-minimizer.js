@@ -283,7 +283,6 @@ function optimize(inputPath, options = {}) {
   const level = options.level || 'high';
   const config = { ...LEVELS[level] };
   const chunkTokens = options.chunkTokens ?? DEFAULT_CHUNK_TOKENS;
-  if (options.format) config.outputFormat = options.format;
 
   if (!fs.existsSync(inputPath)) {
     throw new Error(`File not found: ${inputPath}`);
@@ -331,13 +330,11 @@ function run() {
     const options = {
       input: null,
       level: 'high',
-      format: null,
       chunkTokens: DEFAULT_CHUNK_TOKENS
     };
 
     args.forEach(arg => {
       if (arg.startsWith('--level=')) options.level = arg.split('=')[1];
-      else if (arg.startsWith('--format=')) options.format = arg.split('=')[1];
       else if (arg.startsWith('--chunk-tokens=')) options.chunkTokens = Number(arg.split('=')[1]);
       else if (arg.startsWith('--')) throw new Error(`Unsupported option: ${arg}`);
       else if (!options.input) options.input = arg;
@@ -345,7 +342,7 @@ function run() {
     });
 
     if (!options.input) {
-      console.error("Usage: node telegram-context-minimizer.js <input.json> [--level=low|medium|high] [--format=text|json] [--chunk-tokens=200000]");
+      console.error("Usage: node telegram-context-minimizer.js <input.json> [--level=low|medium|high] [--chunk-tokens=200000]");
       process.exit(1);
     }
 
