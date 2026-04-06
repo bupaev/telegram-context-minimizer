@@ -5,7 +5,7 @@ Deterministically minimize Telegram JSON exports into LLM-friendly text or compa
 ## Usage
 
 ```bash
-node telegram-context-minimizer.js <path_to_export.json> [--level=low|medium|high] [--format=text|json]
+node telegram-context-minimizer.js <path_to_export.json> [--level=low|medium|high] [--format=text|json] [--chunk-tokens=200000]
 ```
 
 ### Options
@@ -15,6 +15,7 @@ node telegram-context-minimizer.js <path_to_export.json> [--level=low|medium|hig
 | `input`    | The Telegram export JSON file. | **Required**   |
 | `--level`  | `low`, `medium`, or `high`.    | `high`         |
 | `--format` | `text` or `json`.              | Based on level |
+| `--chunk-tokens` | Maximum estimated tokens per output file before splitting into parts. | `200000` |
 
 ## Optimization Levels
 
@@ -52,6 +53,12 @@ The script uses a custom heuristic for Gemini's tokenization:
 
 ### Handle Inference
 The tool automatically attempts to map handles (e.g., `@ebashmakov`) to the sender's initials (e.g., `EB`) by searching for name substrings. If no match is found, the handle is left as-is.
+
+### Output Chunking
+By default, the minimizer splits large outputs into multiple files when an output file would exceed about `200000` estimated tokens. Chunks are written as standalone files with suffixes like `_part1`, `_part2`, and so on.
+
+Use `--chunk-tokens=<number>` to control the target chunk size.
+Chunking is best-effort on message boundaries, so a single very large message or merged block can still exceed the target.
 
 ## Verification
 Run tests to ensure everything is working correctly:

@@ -1,5 +1,7 @@
 const fs = require('fs');
 
+const DEFAULT_CHUNK_TOKENS = 200000;
+
 /**
  * CONFIGURATION & LEVELS
  */
@@ -221,12 +223,66 @@ function estimateTokens(text) {
   return Math.round(tokens);
 }
 
+function renderOutput(result, mappings, config, level) {
+  if (config.outputFormat === 'json') {
+    return config.minifyJson ? JSON.stringify(result) : JSON.stringify(result, null, 2);
+  }
+
+  let header = '--- CHAT OPTIMIZATION METADATA ---\n';
+  header += `LEVEL: ${level.toUpperCase()}\n`;
+  if (config.useInitials) {
+    header += 'MAPPINGS:\n';
+    for (const [name, init] of Object.entries(mappings.users)) header += `${name} -> [${init}]\n`;
+  }
+  header += '-----------------------------------\n\n';
+  return header + result.map(msg => `[${msg.u}] ${msg.m}`).join('\n');
+}
+
+function splitIntoChunks(result, mappings, config, level, chunkTokens) {
+  if (!Number.isFinite(chunkTokens) || chunkTokens <= 0 || result.length === 0) {
+    return [result];
+  }
+
+  const chunks = [];
+  let currentChunk = [];
+
+  for (const entry of result) {
+    if (currentChunk.length === 0) {
+      currentChunk.push(entry);
+      continue;
+    }
+
+    const candidateChunk = [...currentChunk, entry];
+    const candidateOutput = renderOutput(candidateChunk, mappings, config, level);
+
+    if (estimateTokens(candidateOutput) <= chunkTokens) {
+      currentChunk = candidateChunk;
+    } else {
+      chunks.push(currentChunk);
+      currentChunk = [entry];
+    }
+  }
+
+  if (currentChunk.length > 0) chunks.push(currentChunk);
+  return chunks;
+}
+
+function buildOutputPath(inputPath, level, ext, chunkIndex, chunkCount) {
+  const basePath = inputPath.replace(/\.[^/.]+$/, "") + `_minimized_${level}`;
+  if (chunkCount <= 1) return `${basePath}${ext}`;
+
+  const width = String(chunkCount).length;
+  const part = String(chunkIndex + 1).padStart(width, '0');
+  return `${basePath}_part${part}${ext}`;
+}
+
 /**
  * CORE OPTIMIZATION FUNCTION
  */
 function optimize(inputPath, options = {}) {
   const level = options.level || 'high';
   const config = { ...LEVELS[level] };
+  const chunkTokens = options.chunkTokens ?? DEFAULT_CHUNK_TOKENS;
   if (options.format) config.outputFormat = options.format;
 
   if (!fs.existsSync(inputPath)) {
@@ -239,32 +295,30 @@ function optimize(inputPath, options = {}) {
 
   const mappings = buildMappings(messages);
   const result = processMessages(messages, mappings, config);
-  
-  let outputText = '';
-  if (config.outputFormat === 'json') {
-    outputText = config.minifyJson ? JSON.stringify(result) : JSON.stringify(result, null, 2);
-  } else {
-    let header = '--- CHAT OPTIMIZATION METADATA ---\n';
-    header += `LEVEL: ${level.toUpperCase()}\n`;
-    if (config.useInitials) {
-        header += 'MAPPINGS:\n';
-        for (const [name, init] of Object.entries(mappings.users)) header += `${name} -> [${init}]\n`;
-    }
-    header += '-----------------------------------\n\n';
-    outputText = header + result.map(msg => `[${msg.u}] ${msg.m}`).join('\n');
-  }
-
   const ext = config.outputFormat === 'json' ? '.json' : '.txt';
-  const outPath = inputPath.replace(/\.[^/.]+$/, "") + `_minimized_${level}${ext}`;
-  fs.writeFileSync(outPath, outputText);
+  const chunks = splitIntoChunks(result, mappings, config, level, chunkTokens);
+  const outputTexts = chunks.map(chunk => renderOutput(chunk, mappings, config, level));
+  const outPaths = outputTexts.map((outputText, index) => {
+    const outPath = buildOutputPath(inputPath, level, ext, index, outputTexts.length);
+    fs.writeFileSync(outPath, outputText);
+    return outPath;
+  });
+  const chunkTokenCounts = outputTexts.map(text => estimateTokens(text));
+  const chunkByteCounts = outputTexts.map(text => Buffer.byteLength(text, 'utf8'));
 
   return {
-    outPath,
-    outputText,
+    outPath: outPaths[0],
+    outPaths,
+    outputText: outputTexts.length === 1 ? outputTexts[0] : null,
+    outputTexts,
     initialTokens: estimateTokens(rawData),
-    finalTokens: estimateTokens(outputText),
+    finalTokens: chunkTokenCounts.reduce((sum, count) => sum + count, 0),
+    maxChunkTokens: chunkTokenCounts.length ? Math.max(...chunkTokenCounts) : 0,
+    oversizedChunkCount: chunkTokenCounts.filter(count => count > chunkTokens).length,
+    chunkTokenLimit: chunkTokens,
+    chunkCount: outPaths.length,
     initialBytes: Buffer.byteLength(rawData, 'utf8'),
-    finalBytes: Buffer.byteLength(outputText, 'utf8')
+    finalBytes: chunkByteCounts.reduce((sum, count) => sum + count, 0)
   };
 }
 
@@ -272,27 +326,49 @@ function optimize(inputPath, options = {}) {
  * CLI ENTRY POINT
  */
 function run() {
-  const args = process.argv.slice(2);
-  const options = { input: null, level: 'high', format: null };
-
-  args.forEach(arg => {
-    if (arg.startsWith('--level=')) options.level = arg.split('=')[1];
-    else if (arg.startsWith('--format=')) options.format = arg.split('=')[1];
-    else if (!options.input) options.input = arg;
-  });
-
-  if (!options.input) {
-    console.error("Usage: node telegram-context-minimizer.js <input.json> [--level=low|medium|high] [--format=text|json]");
-    process.exit(1);
-  }
-
   try {
+    const args = process.argv.slice(2);
+    const options = {
+      input: null,
+      level: 'high',
+      format: null,
+      chunkTokens: DEFAULT_CHUNK_TOKENS
+    };
+
+    args.forEach(arg => {
+      if (arg.startsWith('--level=')) options.level = arg.split('=')[1];
+      else if (arg.startsWith('--format=')) options.format = arg.split('=')[1];
+      else if (arg.startsWith('--chunk-tokens=')) options.chunkTokens = Number(arg.split('=')[1]);
+      else if (arg.startsWith('--')) throw new Error(`Unsupported option: ${arg}`);
+      else if (!options.input) options.input = arg;
+      else throw new Error(`Unexpected argument: ${arg}`);
+    });
+
+    if (!options.input) {
+      console.error("Usage: node telegram-context-minimizer.js <input.json> [--level=low|medium|high] [--format=text|json] [--chunk-tokens=200000]");
+      process.exit(1);
+    }
+
+    if (!Number.isFinite(options.chunkTokens) || options.chunkTokens <= 0) {
+      throw new Error('--chunk-tokens must be a positive number');
+    }
+
     const stats = optimize(options.input, options);
     console.log(`Optimization Level: ${options.level.toUpperCase()}`);
-    console.log(`Saved to ${stats.outPath}`);
+    if (stats.chunkCount === 1) {
+      console.log(`Saved to ${stats.outPath}`);
+    } else {
+      console.log(`Saved ${stats.chunkCount} chunks:`);
+      stats.outPaths.forEach(outPath => console.log(`- ${outPath}`));
+    }
     console.log('--- STATISTICS ---');
     console.log(`Tokens: ${stats.initialTokens.toLocaleString()} -> ${stats.finalTokens.toLocaleString()} (${((1 - stats.finalTokens / stats.initialTokens) * 100).toFixed(1)}% reduction)`);
-    console.log(`Context Usage: ${((stats.finalTokens / 1000000) * 100).toFixed(1)}% of Gemini 1.5 (1M limit)`);
+    console.log(`Chunk Limit: ${stats.chunkTokenLimit.toLocaleString()} tokens`);
+    console.log(`Largest Chunk: ${stats.maxChunkTokens.toLocaleString()} tokens`);
+    if (stats.oversizedChunkCount > 0) {
+      console.log(`Note: ${stats.oversizedChunkCount} chunk(s) exceed the target because message boundaries are preserved`);
+    }
+    console.log(`Context Usage: ${((stats.maxChunkTokens / 1000000) * 100).toFixed(1)}% of Gemini 1.5 (1M limit)`);
     console.log('------------------');
   } catch (err) {
     console.error(`Error: ${err.message}`);
@@ -308,8 +384,11 @@ module.exports = {
     buildMappings,
     processMessages,
     estimateTokens,
+    renderOutput,
+    splitIntoChunks,
     optimize,
-    LEVELS
+    LEVELS,
+    DEFAULT_CHUNK_TOKENS
 };
 
 if (require.main === module) run();
